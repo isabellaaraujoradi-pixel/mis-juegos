@@ -1,0 +1,147 @@
+<!doctype html>
+<html class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <title>Listen and Complete</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Fredoka', sans-serif; }
+    body { background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%); min-height: 100vh; }
+    .card-style { background: white; border-radius: 2rem; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+  </style>
+</head>
+<body class="p-6 flex items-center justify-center">
+
+  <audio id="bg-music" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg">
+  </audio>
+
+  <div id="app" class="w-full max-w-2xl">
+    <div id="screen-start" class="card-style p-12 text-center border-4 border-white">
+      <div class="text-9xl mb-4">🎧</div>
+      <h1 class="text-5xl font-bold text-pink-500 mb-6">Listen and Complete</h1>
+      <button onclick="initGame()" class="bg-yellow-400 hover:bg-yellow-300 text-white font-bold px-12 py-6 rounded-full text-2xl shadow-lg transform hover:scale-105 transition-all cursor-pointer">START GAME!</button>
+    </div>
+
+    <div id="screen-game" class="hidden card-style p-10 border-4 border-white">
+      <div class="flex justify-between mb-8 font-bold text-teal-600 text-xl">
+        <span id="round-label">Round 1/8</span>
+        <span>⏱️ Time: <span id="timer">02:00</span></span>
+        <span>⭐ Score: <span id="score-display">0</span></span>
+      </div>
+      <button id="btn-play" onclick="playAudio()" class="bg-teal-400 text-white font-bold py-5 px-10 rounded-full mb-8 w-full shadow-md text-xl hover:scale-105 transition-all">▶️ Listen</button>
+      <div id="question-area" class="text-lg"></div>
+      <div id="feedback-box" class="hidden mt-6 p-6 rounded-2xl text-center font-bold text-2xl"></div>
+    </div>
+
+    <div id="screen-end" class="hidden card-style p-10 border-4 border-white text-center">
+      <h2 class="text-5xl font-bold text-teal-500 mb-4">Finished!</h2>
+      <div class="text-4xl font-bold text-gray-700 mb-2">Time taken: <span id="final-time">0</span></div>
+      <div class="text-7xl font-black text-pink-400 mb-8" id="final-score">0/8</div>
+      <div id="summary-list" class="text-left space-y-3 mb-8 text-base bg-gray-50 p-4 rounded-xl"></div>
+      <button onclick="location.reload()" class="bg-pink-400 text-white font-bold px-10 py-4 rounded-full text-xl cursor-pointer">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    let audioCtx, music = document.getElementById('bg-music');
+    // Se ha cambiado a 120 segundos (2 minutos)
+    let timeLeft = 120, timerInterval;
+    const TOTAL_TIME = 120;
+
+    const rounds = [
+      { audio:"She has just cleaned her room.", prompt:'She has ______ cleaned her room.', answer:'just' },
+      { audio:"They have lived here since 2018.", question:'What is true?', options:['They moved yesterday.','They have lived here since 2018.','They hate the place.','They are visiting.'], correct:1 },
+      { audio:"He hasn't finished his homework yet.", prompt:'He hasn\'t finished his homework ______.', answer:'yet' },
+      { audio:"My brother has never traveled by plane.", question:'What is true?', options:['He travels every month.','He likes airplanes.','He has never traveled by plane.','He is a pilot.'], correct:2 },
+      { audio:"We have already finished the project.", question:'What happened?', options:['They started today.','They lost the project.','They finished the project.','They forgot the homework.'], correct:2 },
+      { audio:"They have known each other since childhood.", prompt:'They have known each other ______ childhood.', answer:'since' },
+      { audio:"She has visited three countries.", question:'What has she done?', options:['She has studied English.','She has visited countries.','She has bought a car.','She has moved away.'], correct:1 },
+      { audio:"I have studied English for three years.", prompt:'I have studied English ______ three years.', answer:'for' }
+    ];
+
+    let currentRound = 0, score = 0, resultsLog = [], canAnswer = true;
+
+    function initGame() {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      music.volume = 0.1; music.play();
+      document.getElementById('screen-start').classList.add('hidden');
+      document.getElementById('screen-game').classList.remove('hidden');
+      startTimer();
+      loadRound();
+    }
+
+    function startTimer() {
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        let m = Math.floor(timeLeft / 60);
+        let s = timeLeft % 60;
+        document.getElementById('timer').textContent = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+        if(timeLeft <= 0) showEnd();
+      }, 1000);
+    }
+
+    function playAudio() {
+      const u = new SpeechSynthesisUtterance(rounds[currentRound].audio);
+      u.lang = 'en-US'; u.rate = 0.8;
+      window.speechSynthesis.speak(u);
+    }
+
+    function loadRound() {
+      canAnswer = true;
+      document.getElementById('feedback-box').classList.add('hidden');
+      document.getElementById('question-area').classList.remove('hidden');
+      const r = rounds[currentRound];
+      document.getElementById('round-label').textContent = `Round ${currentRound+1}/${rounds.length}`;
+      const qa = document.getElementById('question-area');
+      if(r.prompt) {
+        qa.innerHTML = `<p class="mb-6 text-2xl text-gray-700">${r.prompt.replace('______','<b>______</b>')}</p>
+                        <input id="answer-input" type="text" class="w-full bg-gray-100 p-5 rounded-xl border-2 border-teal-200 text-xl" placeholder="Type here...">
+                        <button onclick="verify(document.getElementById('answer-input').value)" class="w-full mt-6 bg-teal-500 text-white py-4 rounded-xl font-bold text-xl">Submit</button>`;
+      } else {
+        qa.innerHTML = `<p class="mb-6 font-bold text-2xl text-gray-700">${r.question}</p>` + 
+          r.options.map((o,i) => `<button onclick="verify(${i})" class="w-full bg-white hover:bg-teal-50 p-5 mb-3 rounded-xl border-2 border-teal-100 text-left font-semibold text-lg">${o}</button>`).join('');
+      }
+    }
+
+    function verify(val) {
+      if(!canAnswer) return;
+      canAnswer = false;
+      const r = rounds[currentRound];
+      const correctText = r.answer || r.options[r.correct];
+      const isCorrect = (r.answer) ? (val.trim().toLowerCase() === r.answer.toLowerCase()) : (val === r.correct);
+      
+      const fb = document.getElementById('feedback-box');
+      document.getElementById('question-area').classList.add('hidden');
+      fb.classList.remove('hidden');
+
+      if(isCorrect) { 
+        score++; 
+        fb.innerHTML = "✅ Correct!"; fb.className = "mt-6 p-6 rounded-2xl text-center font-bold text-2xl bg-green-200 text-green-800";
+        resultsLog.push(`✅ ${r.audio}`); 
+      } else { 
+        fb.innerHTML = `❌ Wrong! It was: <b>${correctText}</b>`; fb.className = "mt-6 p-6 rounded-2xl text-center font-bold text-2xl bg-red-200 text-red-800";
+        resultsLog.push(`❌ ${r.audio} (Correct: ${correctText})`); 
+      }
+
+      document.getElementById('score-display').textContent = score;
+      setTimeout(() => {
+        currentRound++;
+        if(currentRound < rounds.length) loadRound(); else showEnd();
+      }, 2500);
+    }
+
+    function showEnd() {
+      clearInterval(timerInterval);
+      music.pause();
+      document.getElementById('screen-game').classList.add('hidden');
+      document.getElementById('screen-end').classList.remove('hidden');
+      const timeTaken = TOTAL_TIME - timeLeft;
+      document.getElementById('final-time').textContent = `${Math.floor(timeTaken/60)}m ${timeTaken%60}s`;
+      document.getElementById('final-score').textContent = `${score}/${rounds.length} Correct`;
+      document.getElementById('summary-list').innerHTML = resultsLog.map(l => `<div class="p-3 border-b">${l}</div>`).join('');
+    }
+  </script>
+</body>
+</html>
